@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Soil Monitoring</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Smart Soil Monitoring</h1>
+      <p class="sub">ESP32 soil tester &middot; live readings</p>
+    </div>
+    <span id="deviceStatus" class="pill offline">Device offline</span>
+  </header>
+
+  <main>
+    <section class="panel">
+      <button id="testBtn" class="btn">Run soil test</button>
+      <p id="status" class="status">Press the button here or on the device.</p>
+    </section>
+
+    <section class="grid">
+      <div class="card"><span class="label">Soil moisture</span><span class="value" id="moisture">--</span><span class="unit">%</span></div>
+      <div class="card"><span class="label">TDS (nutrient level)</span><span class="value" id="tds">--</span><span class="unit">ppm</span></div>
+      <div class="card"><span class="label">EC</span><span class="value" id="ec">--</span><span class="unit">&micro;S/cm</span></div>
+      <div class="card"><span class="label">Sample temperature</span><span class="value" id="waterTemp">--</span><span class="unit">&deg;C</span></div>
+      <div class="card"><span class="label">Air temperature</span><span class="value" id="airTemp">--</span><span class="unit">&deg;C</span></div>
+      <div class="card"><span class="label">Air humidity</span><span class="value" id="airHum">--</span><span class="unit">%</span></div>
+    </section>
+    <p id="lastTime" class="meta">No test yet</p>
+
+    <section class="panel">
+      <h2>Recent tests</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>From</th><th>Moisture %</th><th>TDS ppm</th><th>EC &micro;S/cm</th><th>Sample &deg;C</th><th>Air &deg;C</th><th>Hum %</th></tr>
+          </thead>
+          <tbody id="history"><tr><td colspan="8">No tests yet</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>Smart Soil Monitoring &middot; ESP32 + Firebase + GitHub Pages</footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

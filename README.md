@@ -1,6 +1,6 @@
 # Smart Soil Monitoring
 
-ESP32 soil tester that measures **soil moisture, sample temperature, air temperature and humidity**, and shows the results live on a website.
+ESP32 soil tester that measures **soil moisture, air temperature and humidity**, and shows the results live on a website.
 
 ## How it works
 
@@ -47,10 +47,9 @@ SmartSoilMonitor/
 
 | Part | Row | Connection |
 |---|---|---|
-| DHT11 | D13 | D -> S, V -> V, G -> G |
+| DHT22 | D13 | D -> S, V -> V, G -> G |
 | Test button | onboard BOOT button (GPIO0) | no wiring |
 | Moisture module (HW-103) | D34 | AO -> S, VCC -> V, GND -> G (DO unused) |
-| DS18B20 probe | D33 | yellow -> S, red -> V, black -> G, 4.7k between yellow and red |
 | OLED (optional) | I2C block | GND -> GND, VDD -> VCC, SDA -> D21, SCK -> D22 |
 
 ## Setup step 1: Firebase (about 10 minutes)
@@ -72,7 +71,7 @@ SmartSoilMonitor/
 ## Setup step 3: upload to the ESP32
 
 1. Arduino IDE: **File -> Open -> esp32/SmartSoilMonitor/SmartSoilMonitor.ino**.
-2. Libraries (Library Manager): DHT sensor library, Adafruit Unified Sensor, OneWire, DallasTemperature, Adafruit SSD1306, Adafruit GFX.
+2. Libraries (Library Manager): DHT sensor library, Adafruit Unified Sensor, Adafruit SSD1306, Adafruit GFX.
 3. **Tools -> Board -> esp32 -> ESP32 Dev Module**, **Port -> COMx**, then Upload. If it sticks at "Connecting...", hold **BOOT**.
 4. Serial Monitor at 115200 shows the WiFi status and every test.
 
@@ -95,7 +94,7 @@ SmartSoilMonitor/
 ## Doing a soil test
 
 1. Turn on the phone hotspot, then power the ESP32. The website shows **Device online** within about 20 seconds.
-2. Push the moisture fork (and the DS18B20 probe, if fitted) into the soil.
+2. Push the moisture fork into the soil.
 3. Press the device's **BOOT** button or **Run soil test** on the website. Results appear in a few seconds.
 
 ## Calibration (do once, on the local page)

@@ -42,7 +42,6 @@ onValue(ref(db, "soil/latest"), (snap) => {
   const r = snap.val();
   if (!r) return;
   $("moisture").textContent  = fmt(r.moisturePct, 0);
-  $("waterTemp").textContent = fmt(r.waterTemp, 1);
   $("airTemp").textContent   = fmt(r.airTemp, 1);
   $("airHum").textContent    = fmt(r.airHum, 0);
   $("lastTime").textContent  = `Last test: ${timeText(r.time)} (${sourceText(r.source)})`;
@@ -66,7 +65,7 @@ onValue(query(ref(db, "soil/history"), limitToLast(10)), (snap) => {
   rows.reverse();
   const tbody = $("history");
   if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6">No tests yet</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5">No tests yet</td></tr>';
     return;
   }
   tbody.innerHTML = rows.map((r) => `
@@ -74,7 +73,6 @@ onValue(query(ref(db, "soil/history"), limitToLast(10)), (snap) => {
       <td>${timeText(r.time)}</td>
       <td>${sourceText(r.source)}</td>
       <td>${fmt(r.moisturePct, 0)}</td>
-      <td>${fmt(r.waterTemp, 1)}</td>
       <td>${fmt(r.airTemp, 1)}</td>
       <td>${fmt(r.airHum, 0)}</td>
     </tr>`).join("");

@@ -4,18 +4,14 @@
   Board   : ESP32 Dev Module (ESP32 DevKit V1, 30-pin) on the ESP32S 30P expansion board
   Core    : esp32 by Espressif Systems 3.3.x
   Libraries (Library Manager):
-    - DHT sensor library (Adafruit) + Adafruit Unified Sensor
-    - OneWire 2.3.8
-    - DallasTemperature
+    - DHT sensor library (Adafruit) + Adafruit Unified Sensor   (DHT22 sensor)
     - Adafruit SSD1306 + Adafruit GFX
   Built in: WiFi, WebServer, HTTPClient, WiFiClientSecure, Preferences, Wire
 
   Wiring (expansion board rows, S = signal, V = 3.3V, G = GND)
-    DHT11 (air temp/humidity) : D26 row   (D->S, V->V, G->G)
-    Test button               : D13 row   (one leg S, diagonal leg G)
-    TDS module                : D34 row   (A->S, +->V, -->G)
-    Moisture module (HW-103)  : D35 row   (AO->S, VCC->V, GND->G, DO unused)
-    DS18B20 probe             : D33 row   (yellow->S, red->V, black->G, 4.7k between yellow and red)
+    DHT22 (air temp/humidity) : D13 row   (D->S, V->V, G->G)
+    Test button               : onboard BOOT button (GPIO0) - no wiring
+    Moisture module (HW-103)  : D34 row   (AO->S, VCC->V, GND->G, DO unused)
     OLED (optional)           : SDA->D21, SCK->D22
 
   How data flows
@@ -35,23 +31,17 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <DHT.h>
-#include <OneWire.h>
-#include <DallasTemperature.h>
 #include "config.h"
 
 // ---------------- Pins ----------------
-const int PIN_DHT     = 26;
-const int PIN_BUTTON  = 13;
-const int PIN_TDS     = 34;
-const int PIN_MOIST   = 35;
-const int PIN_DS18B20 = 33;
+const int PIN_DHT     = 13;
+const int PIN_BUTTON  = 0;    // onboard BOOT button
+const int PIN_MOIST   = 34;
 const int PIN_SDA     = 21;
 const int PIN_SCL     = 22;
 
 // ---------------- Objects ----------------
-DHT dht(PIN_DHT, DHT11);
-OneWire oneWire(PIN_DS18B20);
-DallasTemperature ds18b20(&oneWire);
+DHT dht(PIN_DHT, DHT22);
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 WebServer server(80);
 Preferences prefs;
@@ -60,9 +50,8 @@ Preferences prefs;
 struct Calibration {
   float moistDryV;   // moisture module output with fork in dry air
   float moistWetV;   // moisture module output with fork in water
-  float tdsK;        // TDS correction factor
 } cal;
-const Calibration CAL_DEFAULTS = {3.10f, 1.20f, 1.00f};
+const Calibration CAL_DEFAULTS = {3.10f, 1.20f};
 
 // ---------------- Last test ----------------
 struct Reading {
@@ -70,8 +59,6 @@ struct Reading {
   long long testId;     // website command id, or 0 for button tests
   String    source;     // "button" or "web"
   float moistV, moistPct;
-  float tdsV, tdsPpm, ecUs;
-  float waterTemp; bool waterTempOk;
   float airTemp, airHum; bool airOk;
 };
 Reading last;
@@ -111,27 +98,12 @@ float moisturePercent(float v) {
   return constrain((cal.moistDryV - v) / span * 100.0f, 0.0f, 100.0f);
 }
 
-// DFRobot TDS formula with temperature compensation (reference 25 C)
-float tdsFromVoltage(float v, float tempC, float k) {
-  if (v < 0.16f) v = 0;                    // ESP32 reads ~0.14 V when the input is 0 V
-  float coef  = 1.0f + 0.02f * (tempC - 25.0f);
-  float cv    = v / coef;
-  float tds   = (133.42f * cv * cv * cv - 255.86f * cv * cv + 857.39f * cv) * 0.5f * k;
-  return tds < 0 ? 0 : tds;
-}
-
-bool readWaterTemp(float &t) {
-  ds18b20.requestTemperatures();
-  t = ds18b20.getTempCByIndex(0);
-  return t != DEVICE_DISCONNECTED_C && t > -20 && t < 80;
-}
-
 bool readAir(float &t, float &h) {
   for (int i = 0; i < 2; i++) {
     t = dht.readTemperature();
     h = dht.readHumidity();
     if (!isnan(t) && !isnan(h)) return true;
-    delay(1100);
+    delay(2100);                             // DHT22 needs 2 s between reads
   }
   return false;
 }
@@ -183,10 +155,6 @@ String readingJson(bool forCloud) {
   j += ",\"source\":\"" + r.source + "\"";
   j += ",\"moistureV\":"   + num(r.moistV, 3);
   j += ",\"moisturePct\":" + num(r.moistPct, 1);
-  j += ",\"tdsV\":"        + num(r.tdsV, 3);
-  j += ",\"tdsPpm\":"      + num(r.tdsPpm, 0);
-  j += ",\"ecUs\":"        + num(r.ecUs, 0);
-  j += ",\"waterTemp\":"   + num(r.waterTemp, 1, r.waterTempOk);
   j += ",\"airTemp\":"     + num(r.airTemp, 1, r.airOk);
   j += ",\"airHum\":"      + num(r.airHum, 0, r.airOk);
   if (forCloud) j += ",\"time\":{\".sv\":\"timestamp\"}";   // Firebase fills in server time
@@ -239,26 +207,16 @@ void runTest(long long testId, const String &source) {
   r.moistV   = readVolts(PIN_MOIST);
   r.moistPct = moisturePercent(r.moistV);
 
-  r.waterTempOk = readWaterTemp(r.waterTemp);
-  float compT = r.waterTempOk ? r.waterTemp : 25.0f;
-
-  r.tdsV   = readVolts(PIN_TDS);
-  r.tdsPpm = tdsFromVoltage(r.tdsV, compT, cal.tdsK);
-  r.ecUs   = r.tdsPpm * 2.0f;              // TDS factor 0.5
-
   r.airOk = readAir(r.airTemp, r.airHum);
   r.valid = true;
   last = r;
 
   Serial.printf("Moisture : %.3f V -> %.0f %%\n", r.moistV, r.moistPct);
-  Serial.printf("TDS      : %.3f V -> %.0f ppm, EC %.0f uS/cm\n", r.tdsV, r.tdsPpm, r.ecUs);
-  Serial.printf("Sample T : %s %.1f C\n", r.waterTempOk ? "" : "(probe not found)", r.waterTemp);
-  Serial.printf("Air      : %s %.1f C, %.0f %%\n", r.airOk ? "" : "(DHT11 not found)", r.airTemp, r.airHum);
+  Serial.printf("Air      : %s %.1f C, %.0f %%\n", r.airOk ? "" : "(DHT22 not found)", r.airTemp, r.airHum);
 
   showLines("Moist " + num(r.moistPct, 0) + " %",
-            "TDS " + num(r.tdsPpm, 0) + " ppm",
-            "Sample " + num(r.waterTemp, 1, r.waterTempOk) + " C",
-            "Air " + num(r.airTemp, 1, r.airOk) + "C " + num(r.airHum, 0, r.airOk) + "%");
+            "Air " + num(r.airTemp, 1, r.airOk) + "C",
+            "Humidity " + num(r.airHum, 0, r.airOk) + "%");
 
   uploadReading();
 }
@@ -286,7 +244,6 @@ void loadCalibration() {
   prefs.begin("soilcal", true);
   cal.moistDryV = prefs.getFloat("mDry", CAL_DEFAULTS.moistDryV);
   cal.moistWetV = prefs.getFloat("mWet", CAL_DEFAULTS.moistWetV);
-  cal.tdsK      = prefs.getFloat("tdsK", CAL_DEFAULTS.tdsK);
   prefs.end();
 }
 
@@ -294,7 +251,6 @@ void saveCalibration() {
   prefs.begin("soilcal", false);
   prefs.putFloat("mDry", cal.moistDryV);
   prefs.putFloat("mWet", cal.moistWetV);
-  prefs.putFloat("tdsK", cal.tdsK);
   prefs.end();
 }
 
@@ -323,9 +279,6 @@ input{width:100%;padding:10px;font-size:16px;box-sizing:border-box;margin-top:6p
 <button class="btn" onclick="runTest()">Run soil test</button><div id="st">Local backup page</div>
 <div class="grid">
 <div class="card"><div class="l">Soil moisture</div><div class="v" id="m">--</div>%</div>
-<div class="card"><div class="l">TDS</div><div class="v" id="t">--</div>ppm</div>
-<div class="card"><div class="l">EC</div><div class="v" id="e">--</div>&micro;S/cm</div>
-<div class="card"><div class="l">Sample temp</div><div class="v" id="w">--</div>&deg;C</div>
 <div class="card"><div class="l">Air temp</div><div class="v" id="a">--</div>&deg;C</div>
 <div class="card"><div class="l">Humidity</div><div class="v" id="h">--</div>%</div>
 </div>
@@ -333,19 +286,15 @@ input{width:100%;padding:10px;font-size:16px;box-sizing:border-box;margin-top:6p
 <button class="btn small" onclick="live()">Show live voltages</button><div id="live"></div>
 <p>Moisture: fork in dry air, then tap</p><button class="btn small" onclick="cal('moist-dry')">Save DRY</button>
 <p>Fork in a glass of water, then tap</p><button class="btn small" onclick="cal('moist-wet')">Save WET</button>
-<p>TDS (optional, needs a solution of known TDS)</p><input id="k" type="number" placeholder="Known TDS ppm">
-<button class="btn small" onclick="calTds()">Save TDS</button>
 <button class="btn small" onclick="cal('reset')">Reset calibration</button>
 </details></main>
 <script>
 const f=(v,d)=>v===null||v===undefined?'--':Number(v).toFixed(d);
-function show(r){if(!r.valid)return;m.textContent=f(r.moisturePct,0);t.textContent=f(r.tdsPpm,0);
-e.textContent=f(r.ecUs,0);w.textContent=f(r.waterTemp,1);a.textContent=f(r.airTemp,1);h.textContent=f(r.airHum,0);}
+function show(r){if(!r.valid)return;m.textContent=f(r.moisturePct,0);
+a.textContent=f(r.airTemp,1);h.textContent=f(r.airHum,0);}
 async function runTest(){st.textContent='Testing...';try{show(await (await fetch('/api/test',{method:'POST'})).json());st.textContent='Done';}catch(x){st.textContent='Could not reach the tester';}}
-async function live(){const r=await (await fetch('/api/live')).json();document.getElementById('live').textContent='Moisture '+f(r.moistureV,3)+' V\nTDS      '+f(r.tdsV,3)+' V';}
+async function live(){const r=await (await fetch('/api/live')).json();document.getElementById('live').textContent='Moisture '+f(r.moistureV,3)+' V';}
 async function cal(n){const r=await (await fetch('/api/cal/'+n,{method:'POST'})).json();st.textContent=r.msg;}
-async function calTds(){const v=k.value;if(!v||v<=0){st.textContent='Enter the known TDS first';return;}
-const r=await (await fetch('/api/cal/tds?known='+v,{method:'POST'})).json();st.textContent=r.msg;}
 fetch('/api/reading').then(r=>r.json()).then(show);
 </script></body></html>
 )rawliteral";
@@ -363,7 +312,7 @@ void setupRoutes() {
   });
   server.on("/api/live", HTTP_GET, []() {
     server.send(200, "application/json",
-      "{\"moistureV\":" + num(readVolts(PIN_MOIST), 3) + ",\"tdsV\":" + num(readVolts(PIN_TDS), 3) + "}");
+      "{\"moistureV\":" + num(readVolts(PIN_MOIST), 3) + "}");
   });
   server.on("/api/cal/moist-dry", HTTP_POST, []() {
     cal.moistDryV = readVolts(PIN_MOIST, 64); saveCalibration();
@@ -372,14 +321,6 @@ void setupRoutes() {
   server.on("/api/cal/moist-wet", HTTP_POST, []() {
     cal.moistWetV = readVolts(PIN_MOIST, 64); saveCalibration();
     sendMsg("Wet saved: " + String(cal.moistWetV, 3) + " V");
-  });
-  server.on("/api/cal/tds", HTTP_POST, []() {
-    float known = server.arg("known").toFloat();
-    float t; float temp = readWaterTemp(t) ? t : 25.0f;
-    float raw = tdsFromVoltage(readVolts(PIN_TDS, 64), temp, 1.0f);
-    if (known <= 0 || raw < 1) { sendMsg("TDS calibration failed - is the probe in the solution?"); return; }
-    cal.tdsK = known / raw; saveCalibration();
-    sendMsg("TDS factor saved: " + String(cal.tdsK, 3));
   });
   server.on("/api/cal/reset", HTTP_POST, []() {
     cal = CAL_DEFAULTS; saveCalibration();
@@ -401,8 +342,6 @@ void setup() {
   Wire.begin(PIN_SDA, PIN_SCL);
   display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   dht.begin();
-  ds18b20.begin();
-  ds18b20.setResolution(12);
   loadCalibration();
   last.valid = false;
 

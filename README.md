@@ -1,6 +1,6 @@
 # Smart Soil Monitoring
 
-ESP32 soil tester that measures **soil moisture, TDS / EC (nutrient level), sample temperature, air temperature and humidity**, and shows the results live on a website.
+ESP32 soil tester that measures **soil moisture, sample temperature, air temperature and humidity**, and shows the results live on a website.
 
 ## How it works
 
@@ -47,10 +47,9 @@ SmartSoilMonitor/
 
 | Part | Row | Connection |
 |---|---|---|
-| DHT11 | D26 | D -> S, V -> V, G -> G |
-| Test button | D13 | one leg -> S, diagonal leg -> G |
-| TDS module | D34 | A -> S, + -> V, - -> G |
-| Moisture module (HW-103) | D35 | AO -> S, VCC -> V, GND -> G (DO unused) |
+| DHT11 | D13 | D -> S, V -> V, G -> G |
+| Test button | onboard BOOT button (GPIO0) | no wiring |
+| Moisture module (HW-103) | D34 | AO -> S, VCC -> V, GND -> G (DO unused) |
 | DS18B20 probe | D33 | yellow -> S, red -> V, black -> G, 4.7k between yellow and red |
 | OLED (optional) | I2C block | GND -> GND, VDD -> VCC, SDA -> D21, SCK -> D22 |
 
@@ -96,22 +95,20 @@ SmartSoilMonitor/
 ## Doing a soil test
 
 1. Turn on the phone hotspot, then power the ESP32. The website shows **Device online** within about 20 seconds.
-2. Push the moisture fork into unmixed soil.
-3. Mix soil with distilled water (about 1 part soil : 2.5 parts water), stir, and let it settle. Put the TDS probe and the DS18B20 probe in the water.
-4. Press the device button or **Run soil test** on the website. Results appear in a few seconds.
+2. Push the moisture fork (and the DS18B20 probe, if fitted) into the soil.
+3. Press the device's **BOOT** button or **Run soil test** on the website. Results appear in a few seconds.
 
 ## Calibration (do once, on the local page)
 
 Connect to WiFi `SoilTester`, open `http://192.168.4.1`, then open **Calibration**:
 
 - **Moisture:** fork in dry air -> **Save DRY**; fork in a glass of water -> **Save WET**.
-- **TDS (optional):** probe in a solution of known TDS -> enter the value -> **Save TDS**.
 
 Values are saved on the ESP32 and kept after a restart.
 
 ## Future scope
 
-- pH sensor and NPK (nitrogen, phosphorus, potassium) sensor
+- TDS / EC, pH and NPK (nitrogen, phosphorus, potassium) sensors for nutrient level
 - Fertilizer recommendations based on the readings
 - ADS1115 16-bit converter for more accurate analog readings
 - Automatic irrigation, SMS alerts, and charts of history
